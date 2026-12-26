@@ -1,0 +1,66 @@
+<!doctype html><html dir=rtl lang=fa><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ClipDesk</title>
+<style>
+*{box-sizing:border-box}body{background:#101010;color:#fafafa;font:15px Tahoma;margin:0 auto;max-width:1460px;padding:24px}header,.row,article{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{margin-bottom:26px}b{font: bold 26px Arial;letter-spacing:-1px}i{background:#f21d37;border-radius:9px;padding:4px 13px;font:18px Arial}input,button,select,label{font:14px Tahoma;color:inherit;background:#292929;border:1px solid #393939;border-radius:22px;padding:11px 16px;min-width:0}input{background:#121212;flex:1;direction:ltr;width:100px}button,label,select{cursor:pointer}button:hover,label:hover{background:#484848}.red{background:#ed1835;border:0;font-weight:bold}main{display:grid;grid-template-columns: minmax(0,1fr) 370px;gap:24px;direction:ltr}section,aside{direction:rtl}aside{border:1px solid #333;border-radius:18px;padding:16px;background:#191919}#screen,#player{aspect-ratio:16/9;width:100%;height:auto;background:black;border-radius:16px;display:grid;place-items:center;color:#aaa}h3{margin:18px 0}article{padding:13px 0;border-bottom:1px solid #333}article div{flex:1;overflow-wrap:anywhere;line-height:1.9;cursor:pointer}small,p{color:#aaa;line-height:1.9}article button{padding:6px 10px}#list{max-height:62vh;overflow:auto}#msg{color:#ffb7a4}a{color:#94cfff} @media(max-width:900px){main{grid-template-columns:1fr}body{padding:12px}}
+</style>
+<header><b dir=ltr><i>▶</i> ClipDesk</b><input id=url placeholder="YouTube URL" style="flex:1;min-width:170px"><button onclick="loadVideo()">نمایش ویدیو</button></header>
+<main><section><div id=screen><div id=player>برای شروع، لینک ویدیو را وارد کنید</div></div>
+<h3>انتخاب بازه</h3>
+<div class=row><button onclick="mark('a')">ثبت شروع</button><input id=a value="00:00"><button onclick="mark('z')">ثبت پایان</button><input id=z value="00:30"><button onclick="preview()">▶ مرور برش</button></div><br>
+<div class=row><input id=titleBox placeholder="نام کلیپ"><select id=q><option>1080</option><option>720</option><option>2160</option><option>mp3</option><option>wav</option></select><button class=red onclick="add()">＋ افزودن به صف</button></div>
+<p id=msg></p><p>زمان را از روی ویدیو ثبت کنید یا به شکل دقیقه:ثانیه بنویسید. عدد کیفیت، سقف ارتفاع تصویر است.</p>
+<div class=row>کوکی مرورگر<select id=cookie><option value="">بدون کوکی</option><option>chrome</option><option>edge</option><option>firefox</option><option>brave</option></select></div>
+<p>انتخاب مرورگر به yt-dlp اجازه می‌دهد کوکی‌های آن را برای دانلود بخواند. فقط روی دستگاه شخصی استفاده کنید.</p>
+</section><aside><div class=row><strong id=count></strong><label>ورود فایل BAT<input type=file hidden accept=".bat,.txt" onchange="importFile(this)"></label></div>
+<p>برای دیدن هر کلیپ روی نامش بزنید.</p><div id=list></div><br><div class=row><button class=red id=run onclick="runQueue()">شروع صف</button><button onclick="stop=true">توقف بعد از کلیپ</button></div><p>خروجی در پوشهٔ clips ذخیره می‌شود. هنگام دانلود این صفحه و پنجرهٔ پایتون را باز نگه دارید.</p></aside></main>
+<script>
+const $=id=>document.getElementById(id)
+let jobs=JSON.parse(localStorage.clips||'[]'),busy=false,stop=false,p,current,timer
+function seconds(s){let parts=s.trim().split(':');if(parts.length>3||parts.some((v,i)=>!/^\d+$/.test(v)||i&&+v>=60))return NaN;return parts.reduce((a,v)=>60*a+Number(v),0)}
+function fmt(t){return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+function parse(text){
+ let rows=[]
+ for(let line of text.split(/\r?\n/)){
+ if(!/^\s*call\s+:get\b/i.test(line))continue
+ let m=line.trim().match(/^call\s+:get\s+([\w-]+)\s+([\w-]{11})\s+([\d:]+)-([\d:]+)$/i)
+ if(!m||!(seconds(m[3])<seconds(m[4])))throw Error(line)
+ rows.push([m[2],m[1],seconds(m[3]),seconds(m[4])])}
+ return rows}
+function say(s){$('msg').textContent=s}
+async function importFile(el){try{let rows=parse(await el.files[0].text());for(let r of rows)jobs.push({data:[...r,$('q').value]});draw();say(rows.length+' کلیپ وارد شد')}catch(e){say('خطای قالب فایل '+e)}el.value=''}
+function id(){return $('url').value.trim().match(/(?:^|[?&]v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})(?:$|[?&#/])/)?.[1]}
+function loadVideo(clip=false){
+ let v=id();if(!v)return say('لینک معتبر وارد کنید')
+ if(!window.YT?.Player)return say('پخش‌کننده یوتیوب در دسترس نیست')
+ clearInterval(timer);say('');current=v
+ let spec={videoId:v,startSeconds:clip?seconds($('a').value):0}
+ if(clip)spec.endSeconds=seconds($('z').value)
+ if(p?.loadVideoById)p.loadVideoById(spec)
+ else p=new YT.Player('player',{videoId:v,playerVars:{origin:location.origin},events:{onReady:e=>e.target.loadVideoById(spec),onError:()=>say('پخش درون برنامه ممکن نیست. زمان را دستی وارد کنید.')}})}
+function mark(k){if(!p?.getCurrentTime||current!==id())return say('ابتدا ویدیو را نمایش دهید');$(k).value=fmt(Math.floor(p.getCurrentTime()))}
+function range(){return seconds($('a').value)<seconds($('z').value)}
+function preview(){if(range())loadVideo(true);else say('بازه معتبر نیست')}
+function add(){if(!id()||!range())return say('لینک و بازه را بررسی کنید')
+let n=$('titleBox').value.trim()||'Clip_'+(jobs.length+1)
+if(!/^[\p{L}\p{N}_ -]{1,100}$/u.test(n))return say('برای نام از حروف، عدد، فاصله، خط تیره و زیرخط استفاده کنید')
+jobs.push({data:[id(),n,seconds($('a').value),seconds($('z').value),$('q').value]});draw();say('به صف اضافه شد')}
+function draw(){
+ localStorage.clips=JSON.stringify(jobs);$('count').textContent='صف دانلود · '+jobs.length;$('list').replaceChildren()
+ for(let j of jobs){let [v,n,a,z,q]=j.data,r=document.createElement('article')
+ r.innerHTML='<div dir=ltr><strong></strong><br><small></small></div><button>×</button>'
+ r.querySelector('strong').textContent=n
+ r.querySelector('small').textContent=fmt(a)+' → '+fmt(z)+' · '+q+' · '+(j.file||j.error||j.state||'در انتظار')
+ r.firstChild.onclick=()=>{$('url').value='https://youtu.be/'+v;$('titleBox').value=n;$('a').value=fmt(a);$('z').value=fmt(z);$('q').value=q;preview()}
+ r.lastChild.disabled=!!j.state;r.lastChild.onclick=()=>{jobs.splice(jobs.indexOf(j),1);draw()};$('list').append(r)}}
+async function runQueue(){
+ if(busy)return
+ busy=true;stop=false;$('run').disabled=true
+ for(let j of [...jobs]){
+ if(stop)break
+ if(j.file||!jobs.includes(j))continue
+ delete j.error;j.state='در حال دانلود';draw()
+ try{Object.assign(j,await (await fetch('/clip',{method:'POST',body:JSON.stringify([...j.data,$('cookie').value])})).json())}
+ catch{j.error='اتصال به برنامه قطع شد';stop=true}
+ delete j.state;draw();if(/not a bot|cookies/i.test(j.error||'')){say('صف متوقف شد. تنظیمات کوکی را بررسی کنید.');break}}
+ busy=false;$('run').disabled=false}
+jobs.forEach(j=>delete j.state);draw()
+</script><script async src="https://www.youtube.com/iframe_api"></script></html>
